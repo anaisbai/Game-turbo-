@@ -3,11 +3,9 @@ package br.com.gameturbo
 import android.app.ActivityOptions
 import android.app.Service
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
-import android.os.Build
 import android.os.Debug
 import android.os.IBinder
 import android.view.Gravity
@@ -149,44 +147,32 @@ class OverlayService : Service() {
                     if (launch == null) {
                         Toast.makeText(this, "Não foi possível abrir $appName", Toast.LENGTH_SHORT).show()
                     } else {
-                        // Never fall back to full-screen: only launch when Android advertises
-                        // native freeform-window support. Overlaying another app's real UI
-                        // is controlled by Android's window manager, not by our overlay.
-                        val supportsFreeform = packageManager.hasSystemFeature(
-                            PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT
-                        )
-                        if (!supportsFreeform || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+                        // Request Android freeform mode with explicit square launch bounds.
+                        // The system honors these bounds when freeform windows are enabled.
+                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        try {
+                            val metrics = resources.displayMetrics
+                            val side = (280 * metrics.density).toInt()
+                            val margin = (16 * metrics.density).toInt()
+                            val bounds = Rect(
+                                margin,
+                                margin * 3,
+                                margin + side,
+                                margin * 3 + side
+                            )
+                            val options = ActivityOptions.makeBasic().setLaunchBounds(bounds)
+                            startActivity(launch, options.toBundle())
                             Toast.makeText(
                                 this,
-                                "Este aparelho não oferece janelas flutuantes nativas para apps. Não vou abrir em tela cheia.",
+                                "Solicitei $appName em janela livre quadrada. O Android precisa estar com Forma livre ativada.",
                                 Toast.LENGTH_LONG
                             ).show()
-                        } else {
-                            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            try {
-                                val metrics = resources.displayMetrics
-                                val side = (280 * metrics.density).toInt()
-                                val margin = (16 * metrics.density).toInt()
-                                val bounds = Rect(
-                                    margin,
-                                    margin * 3,
-                                    margin + side,
-                                    margin * 3 + side
-                                )
-                                val options = ActivityOptions.makeBasic().setLaunchBounds(bounds)
-                                startActivity(launch, options.toBundle())
-                                Toast.makeText(
-                                    this,
-                                    "Solicitei a abertura de $appName em uma janela quadrada.",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            } catch (_: Exception) {
-                                Toast.makeText(
-                                    this,
-                                    "O Android não permitiu abrir $appName em janela. Não foi aberto em tela cheia.",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
+                        } catch (_: Exception) {
+                            Toast.makeText(
+                                this,
+                                "O Android não aceitou abrir $appName em Forma livre.",
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
                     }
                 }
