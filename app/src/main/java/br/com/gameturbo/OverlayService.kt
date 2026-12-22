@@ -1,9 +1,12 @@
 package br.com.gameturbo
 
+import android.app.ActivityOptions
 import android.app.Service
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.os.Build
 import android.os.Debug
 import android.os.IBinder
@@ -146,21 +149,46 @@ class OverlayService : Service() {
                     if (launch == null) {
                         Toast.makeText(this, "Não foi possível abrir $appName", Toast.LENGTH_SHORT).show()
                     } else {
-                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                            launch.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
-                        }
-                        try {
-                            startActivity(launch)
+                        // Never fall back to full-screen: only launch when Android advertises
+                        // native freeform-window support. Overlaying another app's real UI
+                        // is controlled by Android's window manager, not by our overlay.
+                        val supportsFreeform = packageManager.hasSystemFeature(
+                            PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT
+                        )
+                        if (!supportsFreeform || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
                             Toast.makeText(
                                 this,
-                                "Solicitei a abertura de $appName em tela dividida. Se o Android não aceitar, ele poderá abrir em tela cheia.",
+                                "Este aparelho não oferece janelas flutuantes nativas para apps. Não vou abrir em tela cheia.",
                                 Toast.LENGTH_LONG
                             ).show()
-                        } catch (_: Exception) {
-                            Toast.makeText(this, "O Android não permitiu abrir $appName nesse modo.", Toast.LENGTH_LONG).show()
+                        } else {
+                            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            try {
+                                val metrics = resources.displayMetrics
+                                val side = (280 * metrics.density).toInt()
+                                val margin = (16 * metrics.density).toInt()
+                                val bounds = Rect(
+                                    margin,
+                                    margin * 3,
+                                    margin + side,
+                                    margin * 3 + side
+                                )
+                                val options = ActivityOptions.makeBasic().setLaunchBounds(bounds)
+                                startActivity(launch, options.toBundle())
+                                Toast.makeText(
+                                    this,
+                                    "Solicitei a abertura de $appName em uma janela quadrada.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } catch (_: Exception) {
+                                Toast.makeText(
+                                    this,
+                                    "O Android não permitiu abrir $appName em janela. Não foi aberto em tela cheia.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
                         }
-                    }
+                    }}
                 }
                 list.addView(item)
             }
