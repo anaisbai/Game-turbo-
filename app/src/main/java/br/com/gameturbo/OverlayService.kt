@@ -188,7 +188,7 @@ class OverlayService : Service() {
                                 ).show()
                             }
                         }
-                    }}
+                    }
                 }
                 list.addView(item)
             }
